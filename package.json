@@ -1,7 +1,7 @@
 {
   "name": "e-commerce-back-end",
   "version": "1.0.0",
-  "description": "REST API for an e-commerce application",
+  "description": "Secure REST API for an e-commerce application",
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
@@ -16,6 +16,8 @@
     "cors": "^2.8.6",
     "dotenv": "^17.4.2",
     "express": "^5.2.1",
+    "express-rate-limit": "^8.1.0",
+    "helmet": "^8.1.0",
     "jsonwebtoken": "^9.0.2",
     "mongoose": "^9.7.3"
   }
