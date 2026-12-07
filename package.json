@@ -6,9 +6,15 @@
   "scripts": {
     "start": "node server.js",
     "dev": "node --watch server.js",
-    "test": "node --test"
+    "test": "node --test",
+    "import:catalog": "node scripts/importCatalog.js"
   },
-  "keywords": ["ecommerce", "express", "mongodb", "api"],
+  "keywords": [
+    "ecommerce",
+    "express",
+    "mongodb",
+    "api"
+  ],
   "license": "ISC",
   "type": "commonjs",
   "dependencies": {
