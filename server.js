@@ -27,19 +27,6 @@ app.use(cors({
 
 app.get('/api/health', (req, res) => res.status(200).json({ status: 'ok' }));
 
-app.use(async (req, res, next) => {
-  try {
-    await initializeDatabase();
-    return next();
-  } catch (error) {
-    console.error('Database initialization failed:', error.message);
-    return res.status(503).json({ message: 'Database is temporarily unavailable' });
-  }
-});
-
-app.use('/api/users/login', rateLimit({ windowMs: 15 * 60 * 1000, limit: 10, standardHeaders: 'draft-8', legacyHeaders: false }));
-app.use('/api/users/register', rateLimit({ windowMs: 60 * 60 * 1000, limit: 10, standardHeaders: 'draft-8', legacyHeaders: false }));
-
 const productRoutes = require('./routes/productRoutes');
 const categoryRoutes = require('./routes/categoryRoutes');
 const wishlistRoutes = require('./routes/wishlistRoutes');
@@ -75,3 +62,16 @@ if (require.main === module) {
 }
 
 module.exports = app;
+
+app.use('/api/users/login', rateLimit({ windowMs: 15 * 60 * 1000, limit: 10, standardHeaders: 'draft-8', legacyHeaders: false }));
+app.use('/api/users/register', rateLimit({ windowMs: 60 * 60 * 1000, limit: 10, standardHeaders: 'draft-8', legacyHeaders: false }));
+
+app.use(async (req, res, next) => {
+  try {
+    await initializeDatabase();
+    return next();
+  } catch (error) {
+    console.error('Database initialization failed:', error.message);
+    return res.status(503).json({ message: 'Database is temporarily unavailable' });
+  }
+});
