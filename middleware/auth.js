@@ -22,7 +22,8 @@ const requireAdmin = (req, res, next) => {
 };
 
 const requireSelf = (req, res, next) => {
-  const requestedUserId = req.params.userId || req.body.userId || req.body.user;
+  const body = req.body || {};
+  const requestedUserId = req.params.userId || body.userId || body.user;
   if (requestedUserId && requestedUserId.toString() !== req.user.id) {
     return res.status(403).json({ message: 'You can only access your own account data' });
   }
