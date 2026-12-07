@@ -1,94 +1,99 @@
 const Order = require('../models/Order');
 const Cart = require('../models/Cart');
+const Address = require('../models/Address');
 
-// 1. Creating a new order
 const createOrder = async (req, res) => {
   try {
-    const { user, orderItems, shippingAddress, paymentMethod, totalAmount } = req.body;
-
-    if (orderItems && orderItems.length === 0) {
-      return res.status(400).json({ message: "No order items provided" });
+    const { shippingAddress, paymentMethod = 'Cash on Delivery' } = req.body;
+    if (!shippingAddress) return res.status(400).json({ message: 'Shipping address is required' });
+    if (paymentMethod !== 'Cash on Delivery') {
+      return res.status(400).json({ message: 'Only Cash on Delivery is currently supported' });
     }
 
+    const address = await Address.findOne({ _id: shippingAddress, user: req.user.id });
+    if (!address) return res.status(404).json({ message: 'Shipping address not found' });
+
+    const cart = await Cart.findOne({ user: req.user.id }).populate('items.product');
+    if (!cart || cart.items.length === 0) {
+      return res.status(400).json({ message: 'Your cart is empty' });
+    }
+
+    const orderItems = cart.items.map(item => {
+      if (!item.product) throw new Error('A product in your cart is no longer available');
+      return {
+        product: item.product._id,
+        quantity: item.quantity,
+        price: item.product.price
+      };
+    });
+    const totalAmount = orderItems.reduce((total, item) => total + item.price * item.quantity, 0);
+
     const order = await Order.create({
-      user,
+      user: req.user.id,
       orderItems,
-      shippingAddress,
+      shippingAddress: address._id,
       paymentMethod,
       totalAmount
     });
 
-    // Clearing the user's cart after a successful order
-    await Cart.findOneAndUpdate({ user: user }, { items: [] });
+    cart.items = [];
+    await cart.save();
 
-    res.status(201).json({ data: { order }, message: "Order placed successfully" });
+    return res.status(201).json({ data: { order }, message: 'Order placed successfully' });
   } catch (error) {
-    res.status(400).json({ message: "Error creating order", error: error.message });
+    console.error('Create order error:', error.message);
+    return res.status(500).json({ message: 'Unable to create order' });
   }
 };
 
-// 2. Getting all orders for a specific user
 const getUserOrders = async (req, res) => {
   try {
-    const { userId } = req.params;
-    
-    // Sorting by createdAt descending to show newest orders first
-    const orders = await Order.find({ user: userId })
+    const orders = await Order.find({ user: req.user.id })
       .populate('orderItems.product')
       .populate('shippingAddress')
-      .sort({ createdAt: -1 }); 
-
-    res.status(200).json({ data: { orders } });
+      .sort({ createdAt: -1 });
+    return res.status(200).json({ data: { orders } });
   } catch (error) {
-    res.status(500).json({ message: "Error fetching orders", error: error.message });
+    return res.status(500).json({ message: 'Unable to fetch orders' });
   }
 };
 
-// 3. Getting a single order by its ID
 const getOrderById = async (req, res) => {
   try {
-    const { orderId } = req.params;
-    const order = await Order.findById(orderId)
-      .populate('user', 'name email')
+    const order = await Order.findOne({ _id: req.params.orderId, user: req.user.id })
       .populate('orderItems.product')
       .populate('shippingAddress');
-
-    if (!order) {
-      return res.status(404).json({ message: "Order not found" });
-    }
-
-    res.status(200).json({ data: { order } });
+    if (!order) return res.status(404).json({ message: 'Order not found' });
+    return res.status(200).json({ data: { order } });
   } catch (error) {
-    res.status(500).json({ message: "Error fetching order details", error: error.message });
+    return res.status(400).json({ message: 'Unable to fetch order' });
   }
 };
 
-// 4. Updating order status (Typically for Admin use)
 const updateOrderStatus = async (req, res) => {
   try {
-    const { orderId } = req.params;
+    const allowedOrderStatuses = ['Processing', 'Shipped', 'Out for Delivery', 'Delivered', 'Cancelled'];
+    const allowedPaymentStatuses = ['Pending', 'Completed', 'Failed'];
     const { orderStatus, paymentStatus } = req.body;
-
-    const order = await Order.findById(orderId);
-
-    if (!order) {
-      return res.status(404).json({ message: "Order not found" });
+    if (!orderStatus && !paymentStatus) {
+      return res.status(400).json({ message: 'An order or payment status is required' });
+    }
+    if (orderStatus && !allowedOrderStatuses.includes(orderStatus)) {
+      return res.status(400).json({ message: 'Invalid order status' });
+    }
+    if (paymentStatus && !allowedPaymentStatuses.includes(paymentStatus)) {
+      return res.status(400).json({ message: 'Invalid payment status' });
     }
 
+    const order = await Order.findById(req.params.orderId);
+    if (!order) return res.status(404).json({ message: 'Order not found' });
     if (orderStatus) order.orderStatus = orderStatus;
     if (paymentStatus) order.paymentStatus = paymentStatus;
-
     await order.save();
-
-    res.status(200).json({ data: { order }, message: "Order status updated" });
+    return res.status(200).json({ data: { order }, message: 'Order status updated' });
   } catch (error) {
-    res.status(400).json({ message: "Error updating order status", error: error.message });
+    return res.status(400).json({ message: 'Unable to update order status' });
   }
 };
 
-module.exports = {
-  createOrder,
-  getUserOrders,
-  getOrderById,
-  updateOrderStatus
-};
+module.exports = { createOrder, getUserOrders, getOrderById, updateOrderStatus };
