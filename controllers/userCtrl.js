@@ -4,7 +4,7 @@ const User = require('../models/User');
 
 const SALT_ROUNDS = 12;
 
-const publicUser = (user) => ({
+const publicUser = user => ({
   _id: user._id,
   name: user.name,
   email: user.email,
@@ -13,11 +13,10 @@ const publicUser = (user) => ({
   createdAt: user.createdAt
 });
 
-const createToken = (user) => {
+const createToken = user => {
   if (!process.env.JWT_SECRET || process.env.JWT_SECRET.length < 32) {
     throw new Error('JWT_SECRET must be configured with at least 32 characters');
   }
-
   return jwt.sign(
     { sub: user._id.toString(), role: user.role },
     process.env.JWT_SECRET,
@@ -32,17 +31,15 @@ const registerUser = async (req, res) => {
     const password = req.body.password;
     const phone = req.body.phone;
 
-    if (!name || name.length < 2 || !email || !password) {
-      return res.status(400).json({ message: 'Name, valid email and password are required' });
+    if (!name || name.length < 2 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || !password) {
+      return res.status(400).json({ message: 'A valid name, email and password are required' });
     }
-
     if (typeof password !== 'string' || password.length < 8 || password.length > 128) {
       return res.status(400).json({ message: 'Password must be between 8 and 128 characters' });
     }
 
     const passwordHash = await bcrypt.hash(password, SALT_ROUNDS);
     const user = await User.create({ name, email, password: passwordHash, phone });
-
     return res.status(201).json({
       data: { user: publicUser(user) },
       message: 'User created successfully'
@@ -63,26 +60,20 @@ const loginUser = async (req, res) => {
   try {
     const email = (req.body.email || '').trim().toLowerCase();
     const password = req.body.password;
-
     if (!email || typeof password !== 'string' || !password) {
       return res.status(400).json({ message: 'Email and password are required' });
     }
 
     const user = await User.findOne({ email }).select('+password');
-    if (!user) {
-      return res.status(401).json({ message: 'Invalid email or password' });
-    }
+    if (!user) return res.status(401).json({ message: 'Invalid email or password' });
 
     const isHashed = /^\$2[aby]\$/.test(user.password);
-    let passwordMatches = isHashed
+    const passwordMatches = isHashed
       ? await bcrypt.compare(password, user.password)
       : user.password === password;
+    if (!passwordMatches) return res.status(401).json({ message: 'Invalid email or password' });
 
-    if (!passwordMatches) {
-      return res.status(401).json({ message: 'Invalid email or password' });
-    }
-
-    // Upgrade legacy plain-text passwords on successful login.
+    // Upgrade legacy plain-text passwords after a successful sign-in.
     if (!isHashed) {
       user.password = await bcrypt.hash(password, SALT_ROUNDS);
       await user.save();
@@ -103,9 +94,7 @@ const loginUser = async (req, res) => {
 const getUserProfile = async (req, res) => {
   try {
     const user = await User.findById(req.user.id);
-    if (!user) {
-      return res.status(404).json({ message: 'User not found' });
-    }
+    if (!user) return res.status(404).json({ message: 'User not found' });
     return res.status(200).json({ data: { user: publicUser(user) } });
   } catch (error) {
     return res.status(500).json({ message: 'Unable to fetch user profile' });
