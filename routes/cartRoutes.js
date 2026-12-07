@@ -1,22 +1,17 @@
 const express = require('express');
 const router = express.Router();
-const { 
-  getCart, 
-  addToCart, 
-  removeFromCart, 
-  updateCartItemQuantity 
+const {
+  getCart,
+  addToCart,
+  removeFromCart,
+  updateCartItemQuantity
 } = require('../controllers/cartCtrl');
+const { requireAuth, requireSelf } = require('../middleware/auth');
 
-// Getting a user's cart
-router.get('/:userId', getCart);
-
-// Adding an item to the cart
-router.post('/', addToCart);
-
-// Updating an item's quantity in the cart
-router.put('/', updateCartItemQuantity);
-
-// Removing a specific item from the cart
-router.delete('/:userId/:productId', removeFromCart);
+router.use(requireAuth);
+router.get('/:userId', requireSelf, getCart);
+router.post('/', requireSelf, addToCart);
+router.put('/', requireSelf, updateCartItemQuantity);
+router.delete('/:userId/:productId', requireSelf, removeFromCart);
 
 module.exports = router;
