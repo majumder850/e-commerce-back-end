@@ -1,103 +1,88 @@
 const Cart = require('../models/Cart');
+const Product = require('../models/Product');
 
-// 1. Fetching a user's cart
 const getCart = async (req, res) => {
   try {
-    const { userId } = req.params;
-    const cart = await Cart.findOne({ user: userId }).populate('items.product');
-
-    if (!cart) {
-     
-      return res.status(200).json({ data: { cart: { user: userId, items: [] } } });
-    }
-
-    res.status(200).json({ data: { cart } });
+    const cart = await Cart.findOne({ user: req.user.id }).populate('items.product');
+    return res.status(200).json({
+      data: { cart: cart || { user: req.user.id, items: [] } }
+    });
   } catch (error) {
-    res.status(500).json({ message: "Error fetching cart", error: error.message });
+    console.error('Get cart error:', error.message);
+    return res.status(500).json({ message: 'Unable to fetch cart' });
   }
 };
 
-// 2. Adding an item to the cart (or update quantity)
 const addToCart = async (req, res) => {
   try {
-    const { userId, productId, quantity = 1 } = req.body;
+    const { productId, quantity = 1 } = req.body;
+    if (!productId || !Number.isInteger(quantity) || quantity < 1 || quantity > 99) {
+      return res.status(400).json({ message: 'A product and quantity between 1 and 99 are required' });
+    }
 
-    let cart = await Cart.findOne({ user: userId });
+    const product = await Product.findById(productId);
+    if (!product) return res.status(404).json({ message: 'Product not found' });
 
+    let cart = await Cart.findOne({ user: req.user.id });
     if (!cart) {
-      // Creating a new cart if it doesn't exist
-      cart = await Cart.create({
-        user: userId,
-        items: [{ product: productId, quantity }]
-      });
+      cart = await Cart.create({ user: req.user.id, items: [{ product: productId, quantity }] });
     } else {
-      // Checking if the product is already in the cart
-      const existingItemIndex = cart.items.findIndex(
-        item => item.product.toString() === productId
-      );
-
-      if (existingItemIndex > -1) {
-        // Increment quantity if it exists
-        cart.items[existingItemIndex].quantity += quantity;
+      const item = cart.items.find(entry => entry.product.toString() === productId);
+      if (item) {
+        if (item.quantity + quantity > 99) {
+          return res.status(400).json({ message: 'Maximum quantity per product is 99' });
+        }
+        item.quantity += quantity;
       } else {
-        // Add new item if it doesn't exist
         cart.items.push({ product: productId, quantity });
       }
       await cart.save();
     }
 
     await cart.populate('items.product');
-    res.status(200).json({ data: { cart }, message: "Item added to cart" });
+    return res.status(200).json({ data: { cart }, message: 'Item added to cart' });
   } catch (error) {
-    res.status(500).json({ message: "Error adding to cart", error: error.message });
+    console.error('Add to cart error:', error.message);
+    return res.status(500).json({ message: 'Unable to update cart' });
   }
 };
 
-// 3. Remove an item from the cart
 const removeFromCart = async (req, res) => {
   try {
-    const { userId, productId } = req.params;
-    const cart = await Cart.findOne({ user: userId });
+    const cart = await Cart.findOne({ user: req.user.id });
+    if (!cart) return res.status(404).json({ message: 'Cart not found' });
 
-    if (cart) {
-      // Filter out the item to be removed
-      cart.items = cart.items.filter(item => item.product.toString() !== productId);
-      await cart.save();
-
-      await cart.populate('items.product');
-      res.status(200).json({ data: { cart }, message: "Item removed from cart" });
-    } else {
-      res.status(404).json({ message: "Cart not found" });
-    }
+    cart.items = cart.items.filter(item => item.product.toString() !== req.params.productId);
+    await cart.save();
+    await cart.populate('items.product');
+    return res.status(200).json({ data: { cart }, message: 'Item removed from cart' });
   } catch (error) {
-    res.status(500).json({ message: "Error removing from cart", error: error.message });
+    console.error('Remove from cart error:', error.message);
+    return res.status(500).json({ message: 'Unable to remove item from cart' });
   }
 };
 
-// 4. Update item quantity directly 
 const updateCartItemQuantity = async (req, res) => {
-    try {
-        const { userId, productId, quantity } = req.body;
-        const cart = await Cart.findOne({ user: userId });
-
-        if (cart) {
-            const itemIndex = cart.items.findIndex(item => item.product.toString() === productId);
-            if (itemIndex > -1) {
-                cart.items[itemIndex].quantity = quantity;
-                await cart.save();
-                await cart.populate('items.product');
-                return res.status(200).json({ data: { cart }, message: "Cart updated" });
-            }
-        }
-        res.status(404).json({ message: "Item not found in cart" });
-    } catch (error) {
-        res.status(500).json({ message: "Error updating cart", error: error.message });
+  try {
+    const { productId, quantity } = req.body;
+    if (!productId || !Number.isInteger(quantity) || quantity < 1 || quantity > 99) {
+      return res.status(400).json({ message: 'A product and quantity between 1 and 99 are required' });
     }
-}
 
-module.exports = {
-  getCart,
-  addToCart,
-  removeFromCart,
-  updateCartItemQuantity
+    const cart = await Cart.findOne({ user: req.user.id });
+    if (!cart) return res.status(404).json({ message: 'Cart not found' });
+
+    const item = cart.items.find(entry => entry.product.toString() === productId);
+    if (!item) return res.status(404).json({ message: 'Item not found in cart' });
+
+    item.quantity = quantity;
+    await cart.save();
+    await cart.populate('items.product');
+    return res.status(200).json({ data: { cart }, message: 'Cart updated' });
+  } catch (error) {
+    console.error('Update cart error:', error.message);
+    return res.status(500).json({ message: 'Unable to update cart' });
+  }
 };
+
+module.exports = { getCart, addToCart, removeFromCart, updateCartItemQuantity };
