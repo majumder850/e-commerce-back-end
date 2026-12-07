@@ -1,29 +1,27 @@
-const mongoose = require("mongoose");
-require("dotenv").config();
+const mongoose = require('mongoose');
+require('dotenv').config();
 
-const mongoUri = process.env.MONGODB;
+let connectionPromise;
 
 const initializeDatabase = async () => {
-  if (mongoose.connection.readyState === 1) {
-    console.log("=> Using existing active database connection");
-    return;
+  if (mongoose.connection.readyState === 1) return mongoose.connection;
+  if (connectionPromise) return connectionPromise;
+
+  const mongoUri = process.env.MONGODB;
+  if (!mongoUri) {
+    throw new Error('MONGODB environment variable is not configured');
   }
 
-  if (!mongoUri) {
-    console.error("CRITICAL ERROR: process.env.MONGODB is undefined!");
-    throw new Error("Database URI missing. Check Vercel Environment Variables.");
-  }
+  connectionPromise = mongoose.connect(mongoUri, {
+    serverSelectionTimeoutMS: 10000,
+    maxPoolSize: 10
+  });
 
   try {
-    console.log("=> Establishing database connection...");
-    // Await guarantees Express will not move forward until this is done
-    await mongoose.connect(mongoUri, {
-      serverSelectionTimeoutMS: 5000,
-    });
-    console.log("Connected to Database");
-  } catch (error) {
-    console.error("CRITICAL: Error connecting to Database:", error.message);
-    throw error;
+    await connectionPromise;
+    return mongoose.connection;
+  } finally {
+    connectionPromise = null;
   }
 };
 
