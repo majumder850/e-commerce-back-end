@@ -6,17 +6,12 @@ const {
   getOrderById,
   updateOrderStatus
 } = require('../controllers/orderCtrl');
+const { requireAuth, requireAdmin, requireSelf } = require('../middleware/auth');
 
-// Creating a new order
+router.use(requireAuth);
 router.post('/', createOrder);
-
-// Getting all orders for a specific user
-router.get('/user/:userId', getUserOrders);
-
-// Getting a specific order by ID
+router.get('/user/:userId', requireSelf, getUserOrders);
 router.get('/:orderId', getOrderById);
-
-// Updating order status 
-router.put('/:orderId/status', updateOrderStatus);
+router.put('/:orderId/status', requireAdmin, updateOrderStatus);
 
 module.exports = router;
